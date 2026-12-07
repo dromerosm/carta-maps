@@ -1,0 +1,117 @@
+name: Dependabot assets
+
+# Dependabot bumps package.json and the lockfile but not the bundles in
+# public/, so CI's "Verify committed browser assets" step fails whenever a
+# bundled dependency changes. This workflow rebuilds public/ on Dependabot pull
+# requests and commits the result to the same branch.
+#
+# The build job runs dependency code with a read-only token. The commit job has
+# write access but never installs or runs dependencies: it only applies the
+# patch, after checking that every path is under public/.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-assets-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  build:
+    name: Rebuild browser assets
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Collect changes to public/
+        id: diff
+        run: |
+          git add --intent-to-add -- public/
+          git diff --binary -- public/ > "$RUNNER_TEMP/assets.patch"
+          if [ -s "$RUNNER_TEMP/assets.patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat -- public/
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Committed assets are already up to date."
+          fi
+      - if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assets-patch
+          path: ${{ runner.temp }}/assets.patch
+          retention-days: 1
+
+  commit:
+    name: Commit browser assets
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assets-patch
+          path: ${{ runner.temp }}
+      - name: Apply the patch to public/ only
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]; then
+            echo "The branch moved since the build; the next run will handle it."
+            exit 1
+          fi
+          patch="$RUNNER_TEMP/assets.patch"
+          outside=$(git apply --numstat "$patch" | cut -f3- | grep -v '^public/' || true)
+          if [ -n "$outside" ]; then
+            echo "::error::The patch touches files outside public/:"
+            echo "$outside"
+            exit 1
+          fi
+          git apply --index "$patch"
+      - name: Commit and push
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # [dependabot skip] lets Dependabot keep rebasing the pull request.
+          git commit --message 'Regenerate browser assets [dependabot skip]'
+          git push origin "HEAD:$HEAD_REF"
+      - name: Run CI on the new commit
+        # A push made with GITHUB_TOKEN does not trigger workflows, but a
+        # workflow_dispatch does. Its checks attach to the new head commit
+        # under the same names, so the required checks are satisfied.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_REF"

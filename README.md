@@ -35,7 +35,7 @@ npm run check
 
 This builds the browser assets, generates Worker types, runs the Node and workerd tests, checks TypeScript and packages a deployment without uploading it. CI runs these checks on Node 22 and 24 for pushes to `main` and pull requests. It also checks that generated assets match the source, audits locked dependencies, scans Git history for secrets and validates the workflows. Weekly runs catch newly reported dependency problems.
 
-GitHub Actions have read-only repository permissions. Actions are pinned to commit SHAs, and downloaded scanner binaries are checked against pinned SHA-256 hashes. Pull requests receive no deployment credentials. Dependabot proposes npm and Actions updates; it does not merge them automatically.
+GitHub Actions have read-only repository permissions, with one exception: on Dependabot pull requests, the `Dependabot assets` workflow rebuilds `public/` with a read-only token, then a separate job that runs no dependency code commits the regenerated files to the same branch. Actions are pinned to commit SHAs, and downloaded scanner binaries are checked against pinned SHA-256 hashes. Pull requests receive no deployment credentials. Dependabot proposes npm and Actions updates; it does not merge them automatically.
 
 See [Contributing](CONTRIBUTING.md) for the development workflow and [Security](SECURITY.md) for private vulnerability reporting. The CI badge links to actual results; private repository badges may require authentication.
 

@@ -28,14 +28,14 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261207.1",
     "@mapbox/vector-tile": "3.0.0",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.11",
     "bidi-js": "1.1.0",
     "esbuild": "0.28.2",
     "fontkit": "2.0.4",
     "jspdf": "4.2.1",
     "leaflet": "1.9.4",
     "miniflare": "5.20261203.0-beta",
-    "pbf": "5.1.2",
+    "pbf": "5.2.1",
     "polygon-clipping": "0.15.7",
     "typescript": "7.0.2",
     "wrangler": "4.171.1"

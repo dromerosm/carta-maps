@@ -31,7 +31,7 @@
     "@types/node": "26.6.11",
     "bidi-js": "1.1.0",
     "esbuild": "0.28.2",
-    "fontkit": "2.0.4",
+    "fontkit": "3.0.0",
     "jspdf": "4.2.1",
     "leaflet": "1.9.4",
     "miniflare": "5.20261203.0-beta",

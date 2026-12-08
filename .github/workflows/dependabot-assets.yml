@@ -8,6 +8,12 @@ name: Dependabot assets
 # The build job runs dependency code with a read-only token. The commit job has
 # write access but never installs or runs dependencies: it only applies the
 # patch, after checking that every path is under public/.
+#
+# A commit pushed with GITHUB_TOKEN gets a pull_request CI run that waits for
+# approval, because github-actions[bot] counts as a first-time contributor.
+# Approve it (or re-run it) from the pull request; the required checks then
+# report on the new head commit. A workflow_dispatch run would not do this:
+# GitHub does not link it to the pull request.
 
 on:
   pull_request:
@@ -73,7 +79,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-      actions: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -107,11 +112,3 @@ jobs:
           # [dependabot skip] lets Dependabot keep rebasing the pull request.
           git commit --message 'Regenerate browser assets [dependabot skip]'
           git push origin "HEAD:$HEAD_REF"
-      - name: Run CI on the new commit
-        # A push made with GITHUB_TOKEN does not trigger workflows, but a
-        # workflow_dispatch does. Its checks attach to the new head commit
-        # under the same names, so the required checks are satisfied.
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_REF"
